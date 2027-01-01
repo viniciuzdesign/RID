@@ -9,6 +9,12 @@ pub fn hoje_iso() -> String {
     )
 }
 
+/// Data e hora no fuso do celular, no formato "AAAA-MM-DD HH:MM".
+pub fn agora() -> String {
+    let d = js_sys::Date::new_0();
+    format!("{} {:02}:{:02}", hoje_iso(), d.get_hours(), d.get_minutes())
+}
+
 /// 3250 → "R$ 32,50"
 pub fn moeda(centavos: i64) -> String {
     format!("R$ {}", numero(centavos))

@@ -243,3 +243,50 @@ pub fn intervalo_pendentes(conn: &Connection) -> rusqlite::Result<Option<(String
         |l| Ok(l.get::<_, Option<String>>(0)?.zip(l.get::<_, Option<String>>(1)?)),
     )
 }
+
+/// Acrescenta os itens de um backup. Com `substituir`, apaga antes tudo o que existe.
+/// Tudo ou nada: se algo falhar, o banco fica como estava.
+pub fn importar(
+    conn: &mut Connection,
+    itens: &[crate::backup::Item],
+    substituir: bool,
+) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    if substituir {
+        tx.execute("DELETE FROM lancamentos", [])?;
+    }
+    for i in itens {
+        tx.execute(
+            "INSERT INTO lancamentos (chave, data, cidade, valor_centavos, arquivado, criado_em)
+             VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))",
+            params![i.chave, i.data, i.cidade, i.valor_centavos, i.arquivado as i64],
+        )?;
+    }
+    tx.commit()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::backup::Item;
+
+    #[test]
+    fn importa_mesclando_e_substituindo() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrar(&conn).unwrap();
+        inserir(&conn, "", "2026-11-04", "CAMPINAS", 2800).unwrap();
+        let item = |arquivado| Item {
+            data: "2026-11-05".into(),
+            cidade: "SANTOS".into(),
+            valor_centavos: 1000,
+            chave: String::new(),
+            arquivado,
+        };
+        importar(&mut conn, &[item(false), item(true)], false).unwrap();
+        assert_eq!(listar(&conn, false).unwrap().len(), 2);
+        assert_eq!(listar(&conn, true).unwrap().len(), 1);
+        importar(&mut conn, &[item(true)], true).unwrap();
+        assert!(listar(&conn, false).unwrap().is_empty());
+        assert_eq!(listar(&conn, true).unwrap().len(), 1);
+    }
+}

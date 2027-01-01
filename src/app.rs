@@ -69,7 +69,7 @@ pub fn App() -> impl IntoView {
                 Tela::Novo => view! { <Novo tela=tela aviso=aviso /> }.into_any(),
                 Tela::Manual => view! { <Manual tela=tela aviso=aviso /> }.into_any(),
                 Tela::Editar(id) => view! { <Editar id=id tela=tela aviso=aviso /> }.into_any(),
-                Tela::Menu => view! { <Menu tela=tela /> }.into_any(),
+                Tela::Menu => view! { <Menu tela=tela aviso=aviso config=config /> }.into_any(),
                 Tela::Arquivados => view! { <Arquivados tela=tela aviso=aviso /> }.into_any(),
                 Tela::Periodo(acao) => view! { <Periodo acao=acao tela=tela aviso=aviso /> }.into_any(),
                 Tela::Configuracoes => {

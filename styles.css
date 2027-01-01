@@ -442,6 +442,52 @@ button.opcao span {
   font-size: 0.9rem;
 }
 
+button.opcao:disabled {
+  opacity: 0.55;
+}
+
+button.opcao.com-chave {
+  position: relative;
+  padding-right: 80px;
+}
+
+.interruptor {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 48px;
+  height: 28px;
+  margin-top: -14px;
+  border-radius: 999px;
+  background: var(--tinta-2);
+  transition: background 160ms ease-out;
+}
+
+.interruptor::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--superficie);
+  transition: transform 160ms ease-out;
+}
+
+[aria-checked="true"] > .interruptor {
+  background: var(--acao);
+}
+
+[aria-checked="true"] > .interruptor::after {
+  transform: translateX(20px);
+}
+
+.titulo-grupo {
+  margin: 4px 4px -8px;
+  color: var(--tinta-2);
+}
+
 /* ---------- Botões ---------- */
 
 .botao {
@@ -657,6 +703,7 @@ button.opcao span {
 }
 
 .dialogo p {
+  white-space: pre-line;
   font-size: 1.05rem;
   line-height: 1.45;
 }
@@ -668,6 +715,19 @@ button.opcao span {
 
 .acoes-dialogo .botao {
   flex: 1;
+}
+
+/* Duas ou mais opções: uma embaixo da outra, com "Cancelar" por último. */
+.acoes-dialogo.empilhadas {
+  flex-direction: column;
+}
+
+.acoes-dialogo.empilhadas .botao {
+  flex: none;
+}
+
+.acoes-dialogo.empilhadas .botao.secundario {
+  order: 1;
 }
 
 @keyframes subir {

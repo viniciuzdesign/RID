@@ -1,0 +1,12 @@
+[package]
+name = "tauri-plugin-arquivos"
+version = "0.1.0"
+edition = "2021"
+description = "Envia o backup ao Google Drive e abre o seletor de arquivos do Android"
+links = "tauri-plugin-arquivos"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

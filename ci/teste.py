@@ -100,6 +100,15 @@ class Pagina:
                     return "ERRO JS: " + json.dumps(r["exceptionDetails"])[:300]
                 return r.get("result", {}).get("value")
 
+    def js_async(self, expressao):
+        self.ident += 1
+        self.ws.send(json.dumps({"id": self.ident, "method": "Runtime.evaluate",
+                                 "params": {"expression": expressao, "returnByValue": True, "awaitPromise": True}}))
+        while True:
+            resposta = json.loads(self.ws.recv())
+            if resposta.get("id") == self.ident:
+                return resposta.get("result", {}).get("result", {}).get("value")
+
     def t(self, chamada, espera=1.5):
         self.js(AJUDANTES)
         resultado = self.js("window.__t." + chamada)
@@ -112,6 +121,51 @@ class Pagina:
         print("--- texto da tela ---")
         print(self.js("window.__t.texto()"))
         print("---------------------")
+
+
+FALHAS = []
+
+
+def conferir(nome, certo, detalhe=""):
+    """Verificação que reprova o teste no final."""
+    print(("   OK: " if certo else "   FALHOU: ") + nome, "" if certo else detalhe, flush=True)
+    if not certo:
+        FALHAS.append(nome)
+
+
+def lancamentos(p):
+    """Lançamentos gravados no app: (pendentes, arquivados)."""
+    return tuple(json.loads(p.js_async(
+        f"window.__TAURI__.core.invoke('{c}').then(r => JSON.stringify(r))") or "[]")
+        for c in ("listar_pendentes", "listar_arquivados"))
+
+
+def escolher_no_seletor(nome):
+    """Toca no arquivo dentro do seletor do Android (Recentes ou Downloads)."""
+    for tentativa in range(4):
+        r = subprocess.run(["python3", "ci/ui.py", "tap", nome], capture_output=True, text=True).stdout
+        print("  ", r.strip())
+        if "tocou" in r:
+            time.sleep(4)
+            return
+        if tentativa == 0:
+            tocar_texto_nativo("Show roots")
+            time.sleep(2)
+            tocar_texto_nativo("Downloads")
+        time.sleep(3)
+    subprocess.run(["python3", "ci/ui.py", "dump"])
+    tirar_print("falha-seletor")
+    adb("shell", "input", "keyevent", "BACK")
+
+
+def importar(p, nome):
+    p.t('clicar("Opções")', 2)
+    p.t('clicar("Importar backup")', 4)
+    escolher_no_seletor(nome)
+
+
+def dialogo(p):
+    return p.js("(document.querySelector('.dialogo') || {innerText: ''}).innerText") or ""
 
 
 def passo(nome):
@@ -387,6 +441,99 @@ def main():
     p.t('clicar("OK")', 1)
     p.t('clicar("Voltar")', 2)
 
+    passo("C1. Incluir chave NF-e na exportação")
+    previa = "(document.querySelector('.previa') || {innerText: ''}).innerText"
+    for ligado in (True, False):
+        p.t('clicar("Opções")', 2)
+        p.t('clicar("Incluir chave NF-e na exportação")', 1)
+        estado = p.js("document.querySelector('[role=switch]').getAttribute('aria-checked')")
+        conferir(f"botão da chave {'ligado' if ligado else 'desligado'}", estado == str(ligado).lower(), estado)
+        tirar_print("c1-menu-" + ("ligado" if ligado else "desligado"))
+        p.t('clicar("Exportar relatório")', 3)
+        p.t('clicar("Exportar tudo")', 3)
+        texto = p.js(previa)
+        print(texto)
+        conferir("relatório " + ("com" if ligado else "sem") + " chave",
+                 ("\nChave: " + CHAVE + "\n" in texto) == ligado and "Total: R$" in texto, texto)
+        p.t('clicar("OK")', 1)
+        p.t('clicar("Voltar")', 2)
+
+    passo("B1. Exportar backup completo")
+    deslizar(p, 0)
+    p.t('clicar("Arquivar")', 4.5)
+    pend, arq = lancamentos(p)
+    print("no app:", len(pend), "pendente(s) e", len(arq), "arquivado(s)")
+    conferir("há pendentes e arquivados para o backup", bool(pend) and bool(arq))
+    p.t('clicar("Opções")', 2)
+    p.t('clicar("Exportar backup completo")', 5)
+    tirar_print("b1-enviar")
+    foco = [l for l in adb("shell", "dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in l]
+    print("tela aberta:", foco[:2])
+    conferir("abriu o Drive ou a escolha de apps",
+             any("docs" in l or "hooser" in l or "esolver" in l for l in foco), str(foco))
+    adb("shell", "input", "keyevent", "BACK")
+    time.sleep(3)
+    print(adb("shell", f"run-as {PKG} ls files/backup"))
+    texto = adb("shell", f"run-as {PKG} sh -c 'cat files/backup/*.json'")
+    print(texto)
+    limpo = lambda l: [{k: i[k] for k in ("data", "cidade", "valor_centavos", "chave")} for i in l]
+    try:
+        b = json.loads(texto)
+        conferir("arquivo com todos os lançamentos, separados",
+                 b["pendentes"] == limpo(pend) and b["arquivados"] == limpo(arq))
+    except (ValueError, KeyError) as e:
+        conferir("arquivo com todos os lançamentos, separados", False, repr(e))
+    for nome, conteudo in (("rid-teste.json", texto), ("rid-ruim.json", '{"app":"outro"}')):
+        with open(nome, "w", encoding="utf-8") as f:
+            f.write(conteudo)
+        adb("push", nome, "/sdcard/Download/" + nome)
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+            "-d", "file:///sdcard/Download/" + nome)
+    total = len(pend) + len(arq)
+    if p.js("!!document.querySelector('.dialogo')"):
+        p.tela()
+        p.t('clicar("OK")', 1)
+
+    passo("B2. Arquivo que não é backup é recusado")
+    importar(p, "rid-ruim.json")
+    conferir("mensagem de arquivo inválido", "não é um backup do RID" in dialogo(p), dialogo(p))
+    p.t('clicar("OK")', 1)
+
+    passo("B3. Com lançamentos: mesclar não duplica")
+    importar(p, "rid-teste.json")
+    p.tela()
+    tirar_print("b3-mesclar-ou-substituir")
+    conferir("oferece mesclar e substituir",
+             all(x in dialogo(p) for x in ("Mesclar", "Substituir tudo", "Cancelar")), dialogo(p))
+    p.t('clicar("Mesclar")', 3)
+    conferir("mesclar manteve a quantidade", sum(map(len, lancamentos(p))) == total)
+
+    passo("B4. App vazio: entra direto")
+    print("excluídos:", p.js_async("window.__TAURI__.core.invoke('excluir_periodo',"
+                                    "{inicio:'2000-01-01',fim:'2099-12-31'})"))
+    conferir("app vazio", sum(map(len, lancamentos(p))) == 0)
+    importar(p, "rid-teste.json")
+    p.tela()
+    tirar_print("b4-importado")
+    conferir("não perguntou nada", not p.js("!!document.querySelector('.dialogo')"))
+    novos = lancamentos(p)
+    conferir("voltou tudo, nos mesmos grupos",
+             [sorted(map(str, limpo(x))) for x in novos] == [sorted(map(str, limpo(x))) for x in (pend, arq)], str(novos))
+
+    passo("B5. Substituir tudo e mesclar com lançamento extra")
+    extra = ("window.__TAURI__.core.invoke('criar_lancamento',{dados:{chave:'',data:'2026-02-02',"
+             "cidade:'SO NO APP',valor:'9,99'}}).then(() => 'ok')")
+    p.js_async(extra)
+    importar(p, "rid-teste.json")
+    p.t('clicar("Mesclar")', 3)
+    conferir("mesclar manteve o lançamento extra", sum(map(len, lancamentos(p))) == total + 1)
+    importar(p, "rid-teste.json")
+    p.t('clicar("Substituir tudo")', 3)
+    novos = lancamentos(p)
+    conferir("substituir deixou só o backup",
+             sum(map(len, novos)) == total and "SO NO APP" not in str(novos), str(novos))
+    p.tela()
+
     passo("13. Excluir um lançamento")
     p.t('item(0)', 3)
     p.t('clicar("Excluir lançamento")', 2)
@@ -403,7 +550,9 @@ def main():
     p.tela()
 
     passo("O app ainda está aberto?")
-    print("SIM, processo vivo" if adb("shell", "pidof", PKG).strip() else "NAO, o app fechou")
+    vivo = adb("shell", "pidof", PKG).strip()
+    print("SIM, processo vivo" if vivo else "NAO, o app fechou")
+    conferir("app aberto no fim, sem reiniciar", vivo == pid, f"{pid} -> {vivo}")
 
     passo("Erros no log do app")
     for linha in adb("logcat", "-d", "-v", "threadtime").splitlines():
@@ -415,6 +564,9 @@ def main():
     passo("Crashes")
     print(adb("logcat", "-d", "-b", "crash"))
     passo("Fim")
+    if FALHAS:
+        raise SystemExit("FALHAS: " + "; ".join(FALHAS))
+    print("TODAS AS VERIFICAÇÕES PASSARAM")
 
 
 if __name__ == "__main__":

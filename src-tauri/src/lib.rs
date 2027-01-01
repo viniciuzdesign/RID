@@ -1,3 +1,4 @@
+mod backup;
 mod chave;
 mod cidade;
 mod cpf;
@@ -23,6 +24,9 @@ pub struct Config {
     /// "auto", "claro" ou "escuro"
     #[serde(default)]
     tema: String,
+    /// Inclui a chave NF-e de cada cupom no relatório.
+    #[serde(default)]
+    incluir_chave: bool,
 }
 
 fn erro_banco(e: rusqlite::Error) -> String {
@@ -37,7 +41,18 @@ fn obter_config(estado: State<Estado>) -> Result<Config, String> {
         cpf: db::ler_config(&conn, "cpf").map_err(erro_banco)?,
         pix: db::ler_config(&conn, "pix").map_err(erro_banco)?,
         tema: db::ler_config(&conn, "tema").map_err(erro_banco)?,
+        incluir_chave: incluir_chave(&conn)?,
     })
+}
+
+fn incluir_chave(conn: &rusqlite::Connection) -> Result<bool, String> {
+    Ok(db::ler_config(conn, "incluir_chave").map_err(erro_banco)? == "1")
+}
+
+#[tauri::command]
+fn salvar_incluir_chave(estado: State<Estado>, ativo: bool) -> Result<(), String> {
+    let conn = banco(&estado)?;
+    db::gravar_config(&conn, "incluir_chave", if ativo { "1" } else { "0" }).map_err(erro_banco)
 }
 
 #[tauri::command]
@@ -69,6 +84,7 @@ fn salvar_config(estado: State<Estado>, config: Config) -> Result<Config, String
         cpf: cpf::formatar(&config.cpf),
         pix,
         tema: config.tema.clone(),
+        incluir_chave: config.incluir_chave,
     };
 
     let mut conn = estado.db.lock().map_err(|_| "Banco indisponível".to_string())?;
@@ -279,6 +295,7 @@ fn gerar_relatorio(
             cpf: db::ler_config(&conn, "cpf").map_err(erro_banco)?,
             pix: db::ler_config(&conn, "pix").map_err(erro_banco)?,
             tema: String::new(),
+            incluir_chave: incluir_chave(&conn)?,
         };
         let itens = db::pendentes_do_periodo(&conn, inicio, fim).map_err(erro_banco)?;
         (config, itens)
@@ -295,6 +312,7 @@ fn gerar_relatorio(
             data: &l.data,
             cidade: &l.cidade,
             valor_centavos: l.valor_centavos,
+            chave: if config.incluir_chave { &l.chave } else { "" },
         })
         .collect();
     let texto = relatorio::montar(&config.nome, &config.cpf, &config.pix, inicio, fim, &linhas);
@@ -344,12 +362,96 @@ fn listar_pendentes(estado: State<Estado>) -> Result<Vec<db::Lancamento>, String
     db::listar(&conn, false).map_err(erro_banco)
 }
 
+fn itens_atuais(conn: &rusqlite::Connection) -> Result<Vec<backup::Item>, String> {
+    let mut todos = db::listar(conn, false).map_err(erro_banco)?;
+    todos.extend(db::listar(conn, true).map_err(erro_banco)?);
+    Ok(todos
+        .into_iter()
+        .map(|l| backup::Item {
+            data: l.data,
+            cidade: l.cidade,
+            valor_centavos: l.valor_centavos,
+            chave: l.chave,
+            arquivado: l.arquivado,
+        })
+        .collect())
+}
+
+/// Texto do backup com todos os lançamentos.
+#[tauri::command(rename_all = "snake_case")]
+fn gerar_backup(estado: State<Estado>, gerado_em: String) -> Result<String, String> {
+    let itens = itens_atuais(&*banco(&estado)?)?;
+    if itens.is_empty() {
+        return Err("Nenhum lançamento para guardar no backup.".into());
+    }
+    backup::gerar(itens, &gerado_em)
+}
+
+#[derive(Serialize)]
+pub struct ResumoBackup {
+    pendentes: usize,
+    arquivados: usize,
+    total_centavos: i64,
+    /// Lançamentos que já estão no app.
+    no_app: usize,
+    /// Lançamentos do backup que faltam no app.
+    novos: usize,
+}
+
+/// Confere o arquivo escolhido, sem gravar nada.
+#[tauri::command]
+fn analisar_backup(estado: State<Estado>, texto: String) -> Result<ResumoBackup, String> {
+    let itens = backup::ler(&texto)?;
+    let atuais = itens_atuais(&*banco(&estado)?)?;
+    let arquivados = itens.iter().filter(|i| i.arquivado).count();
+    Ok(ResumoBackup {
+        pendentes: itens.len() - arquivados,
+        arquivados,
+        total_centavos: itens.iter().map(|i| i.valor_centavos).sum(),
+        no_app: atuais.len(),
+        novos: backup::faltantes(&atuais, itens).len(),
+    })
+}
+
+/// Importa o backup e devolve quantos lançamentos entraram.
+/// Ao substituir, guarda antes uma cópia dos dados atuais na pasta interna do app.
+#[tauri::command]
+fn importar_backup(
+    app: AppHandle,
+    estado: State<Estado>,
+    texto: String,
+    substituir: bool,
+) -> Result<usize, String> {
+    let itens = backup::ler(&texto)?;
+    let mut conn = banco(&estado)?;
+    let atuais = itens_atuais(&conn)?;
+    let itens = if substituir {
+        if !atuais.is_empty() {
+            let copia = backup::gerar(atuais, "")?;
+            app.path()
+                .app_data_dir()
+                .map_err(|e| e.to_string())
+                .and_then(|p| {
+                    std::fs::write(p.join("antes-da-importacao.json"), copia).map_err(|e| e.to_string())
+                })
+                .map_err(|_| "Nada foi importado: sem espaço para guardar os dados atuais.".to_string())?;
+        }
+        itens
+    } else {
+        backup::faltantes(&atuais, itens)
+    };
+    db::importar(&mut conn, &itens, substituir).map_err(erro_banco)?;
+    Ok(itens.len())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let construtor =
         tauri::Builder::default().plugin(tauri_plugin_clipboard_manager::init());
     #[cfg(mobile)]
-    let construtor = construtor.plugin(tauri_plugin_barcode_scanner::init());
+    let construtor = construtor
+        .plugin(tauri_plugin_barcode_scanner::init())
+        .plugin(tauri_plugin_arquivos::init());
 
     construtor
         .setup(|app| {
@@ -365,6 +467,7 @@ pub fn run() {
             obter_config,
             salvar_config,
             salvar_tema,
+            salvar_incluir_chave,
             analisar_qrcode,
             verificar_chave,
             buscar_cidade,
@@ -381,7 +484,10 @@ pub fn run() {
             exportar,
             exportar_tudo,
             restaurar_lancamento,
-            listar_pendentes
+            listar_pendentes,
+            gerar_backup,
+            analisar_backup,
+            importar_backup
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o RID");

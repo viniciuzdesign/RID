@@ -22,7 +22,7 @@ pub fn Configuracoes(config: RwSignal<Config>, tela: RwSignal<Tela>) -> impl Int
             nome: nome.get_untracked(),
             cpf: cpf.get_untracked(),
             pix: pix.get_untracked(),
-            tema: config.get_untracked().tema,
+            ..config.get_untracked()
         };
         salvando.set(true);
         mensagem.set(None);

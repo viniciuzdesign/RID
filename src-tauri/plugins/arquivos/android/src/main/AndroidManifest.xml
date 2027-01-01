@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.google.android.apps.docs" />
+    </queries>
+    <application>
+        <!-- Entrega só a pasta "backup", só leitura e só quando o usuário envia. -->
+        <provider
+            android:name="com.viniciuzdesign.rid.arquivos.BackupProvider"
+            android:authorities="${applicationId}.backup"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/rid_backup_paths" />
+        </provider>
+    </application>
+</manifest>

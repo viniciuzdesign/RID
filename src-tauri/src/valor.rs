@@ -1,6 +1,6 @@
 //! Conversão de valores em reais digitados pelo usuário.
 
-const MAXIMO_CENTAVOS: i64 = 10_000_000_00;
+pub const MAXIMO_CENTAVOS: i64 = 10_000_000_00;
 
 /// Converte textos como "32,50", "32.5", "R$ 1.250,00" ou "40" em centavos.
 pub fn para_centavos(texto: &str) -> Result<i64, String> {

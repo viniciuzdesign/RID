@@ -27,8 +27,16 @@ Guardar no celular a chave de acesso (44 caracteres) dos cupons fiscais (NFC-e) 
 - Cupom repetido (mesma chave, inclusive arquivado): avisar e só gravar se o usuário confirmar.
 
 ### Armazenamento
-- Somente no dispositivo (SQLite), persistente. Sem nuvem, sem senha, sem backup em arquivo.
-- A chave fica só no app; não vai no relatório.
+- Somente no dispositivo (SQLite), persistente. Sem nuvem e sem senha. Cópia só pelo backup manual em arquivo (abaixo).
+- A chave só vai no relatório se o usuário ligar a opção **Incluir chave NF-e na exportação** (Opções; desligada de início; chave `incluir_chave` da tabela `config`).
+
+### Backup (0.9.0)
+- Em Opções, abaixo de "Ver arquivados": **Exportar backup completo** e **Importar backup**.
+- Exportar: arquivo `RID backup AAAA-MM-DD HHhMM.json` com `pendentes` e `arquivados` (data, cidade, valor em centavos, chave). Abre direto "Salvar no Drive" (conta e pasta escolhidas lá, sem login no RID); sem o Drive, oferece os outros apps. Nome, CPF e Pix não vão no arquivo.
+- Importar: o arquivo inteiro é conferido antes (um item inválido recusa tudo).
+  - App sem lançamentos (nem pendentes nem arquivados): entra direto.
+  - App com lançamentos: pergunta **Mesclar** (mantém o do app e acrescenta o que falta) ou **Substituir tudo** (apaga os do app; antes, grava `antes-da-importacao.json` na pasta interna).
+  - Mesclar casa itens idênticos e depois os de mesma chave; em conflito, fica o do app.
 
 ### Tela principal (pendentes)
 - Só lançamentos não arquivados.
@@ -67,6 +75,8 @@ Período: 01/11/2026 a 05/11/2026
 Total: R$ 60,50
 ```
 
+- Com a opção da chave ligada, cada cupom que tem chave ganha uma linha logo abaixo: `Chave: ` + os 44 caracteres.
+
 ## Visual
 - Cor predominante laranja. Modo claro e escuro: segue o celular (`prefers-color-scheme`) ou fica fixo em Configurações → Aparência (`Automático`/`Claro`/`Escuro`, salvo na chave `tema` da tabela `config` e aplicado como `data-tema` em `<html>`).
 - Tokens de cor no topo de `styles.css` (`--laranja`, `--acao`, `--sobre-acao`, …); o escuro redefine os mesmos tokens. Botões de ação: `--acao` com contraste AA.
@@ -85,10 +95,11 @@ Total: R$ 60,50
 - **Tauri 2** (núcleo Rust em `src-tauri/`) + **Leptos 0.8 CSR** (interface Rust → WebAssembly em `src/`, empacotada pelo Trunk).
 - Interface chama o núcleo via `window.__TAURI__.core.invoke` (`withGlobalTauri: true`), helper `src/api.rs::chamar`.
 - Banco: `rusqlite` (bundled), arquivo `rid.db` em `app_data_dir`. Migrações por `PRAGMA user_version` em `src-tauri/src/db.rs`.
-  - Tabela `config(chave, valor)`: chaves `nome`, `cpf`, `pix`.
+  - Tabela `config(chave, valor)`: chaves `nome`, `cpf`, `pix`, `tema`, `incluir_chave`.
   - Tabela `lancamentos(id, chave, data 'AAAA-MM-DD', cidade, valor_centavos, arquivado 0/1, criado_em)`.
-- Módulos do núcleo: `chave.rs` (extração/DV, com testes), `valor.rs` (centavos, com testes), `cpf.rs` (com testes), `cidade.rs` (HTTP com reqwest + rustls), `lib.rs` (comandos Tauri).
-- Comandos: `obter_config`, `salvar_config`, `salvar_tema`, `analisar_qrcode`, `verificar_chave`, `buscar_cidade`, `criar_lancamento`, `atualizar_lancamento`, `obter_lancamento`, `excluir_lancamento`, `resumo_periodo`, `excluir_periodo`, `arquivar_periodo`, `desarquivar_periodo`, `definir_arquivado`, `listar_arquivados`, `exportar`, `exportar_tudo`, `restaurar_lancamento`, `listar_pendentes`.
+- Módulos do núcleo: `chave.rs` (extração/DV, com testes), `valor.rs` (centavos, com testes), `cpf.rs` (com testes), `cidade.rs` (HTTP com reqwest + rustls), `backup.rs` (montar, conferir e mesclar o backup, com testes), `lib.rs` (comandos Tauri).
+- Comandos: `obter_config`, `salvar_config`, `salvar_tema`, `analisar_qrcode`, `verificar_chave`, `buscar_cidade`, `criar_lancamento`, `atualizar_lancamento`, `obter_lancamento`, `excluir_lancamento`, `resumo_periodo`, `excluir_periodo`, `arquivar_periodo`, `desarquivar_periodo`, `definir_arquivado`, `listar_arquivados`, `exportar`, `exportar_tudo`, `restaurar_lancamento`, `listar_pendentes`, `salvar_incluir_chave`, `gerar_backup`, `analisar_backup`, `importar_backup`.
+- Plugin próprio `src-tauri/plugins/arquivos` (Kotlin): `enviar` (Drive) e `escolher` (seletor de arquivos). A interface chama direto `plugin:arquivos|…`; permissão em `capabilities/mobile.json`. Só transporta o texto; a lógica fica em `backup.rs`.
 - `relatorio.rs` monta o texto exato do modelo (com testes); `exportar` copia via `tauri-plugin-clipboard-manager` no núcleo Rust (`app.clipboard().write_text`).
 - `src-tauri/src/datas.rs` e `chave.rs` são compartilhados com a interface via `#[path]` em `src/main.rs`.
 - Telas (`src/telas/`): `pendentes.rs` (semanas), `novo.rs` (QR), `manual.rs`, `editar.rs`, `formulario.rs` (formulário compartilhado; botão Desarquivar quando arquivado), `arquivados.rs`, `periodo.rs` (exportar, arquivar, desarquivar e excluir por período — `Acao`), `menu.rs`, `configuracoes.rs`. Navegação por enum `Tela` em `src/app.rs`. Diálogos (OK / confirmar) em `src/dialogo.rs`; moldura da câmera em `src/leitor.rs`.
@@ -111,10 +122,11 @@ Total: R$ 60,50
 - Branch `diagnostico` + `.github/workflows/diagnostico.yml`: compila o APK x86_64 **depurável**, sobe um emulador Android 15 e executa `ci/teste.py`, que controla a WebView pelo protocolo de depuração do Chrome (uma única conexão; `suppress_origin=True`). Cobre configurações, gestos de arrastar (`adb input swipe`), desfazer, Exportar tudo, manual, data futura, chave com cidade automática, repetida, edição, câmera na edição, exportação, arquivar/desarquivar (individual e por período), exclusão e exclusão por período. Imprime o texto da tela, prints (base64 gzip entre `PRINT_INICIO`/`PRINT_FIM`) e erros do log.
 - O emulador fica nos EUA: o IBGE não responde de lá (o acento da cidade só é testável no Brasil).
 - O teste desliga a Play Store no emulador: num emulador recém-ligado ela atualiza a WebView em segundo plano e derruba a página (sintomas: "Command … not allowed by ACL" e depurador sem páginas). Não é defeito do app.
+- Os passos C1 e B1–B5 (chave no relatório e backup) usam `conferir(...)` e reprovam o workflow se falharem; os demais só imprimem. O Google Drive não existe no emulador: o envio real só é testável no celular.
 - O botão de menu é localizado pelo `aria-label="Opções"`.
 - Para validar uma mudança antes de liberar ao usuário: fazer push dela na branch `diagnostico`.
 
-## Estado atual (versão 0.8.0)
+## Estado atual (versão 0.9.0)
 - [x] Etapa 1 — Esqueleto Tauri + Leptos e build automático (testado no celular).
 - [x] Etapa 2 — Banco SQLite e Configurações (testado no celular).
 - [x] Etapa 3 — Lançamento por QR Code (testado no celular com cupom real na 0.3.2).
@@ -124,4 +136,5 @@ Total: R$ 60,50
 - [x] Visual laranja com modo claro/escuro (0.6.0). Aprovado pelo dono em 01/01/2027.
 - [x] Gestos de arrastar, desfazer em 3 s, Exportar no topo e Exportar tudo (0.7.0). Validado no emulador com gesto real e testado no celular (confirmado pelo dono em 01/01/2027).
 - [x] Leitura do código de barras Code 128 da nota (0.8.0). Formato habilitado no plugin (`formats: ["QR_CODE", "CODE_128"]`); leitura real de nota em papel testada no celular (confirmado pelo dono em 01/01/2027).
+- [~] Chave NF-e opcional no relatório e backup em arquivo (0.9.0); **falta testar no celular** salvar no Google Drive e importar de lá.
 - [~] Etapa 7 — Testes no celular concluídos (confirmado pelo dono em 01/01/2027); ajustes finais em aberto.

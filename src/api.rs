@@ -12,7 +12,11 @@ pub async fn chamar<A: Serialize, R: DeserializeOwned>(cmd: &str, args: &A) -> R
     let args = serde_wasm_bindgen::to_value(args).map_err(|e| e.to_string())?;
     match invoke(cmd, args).await {
         Ok(valor) => serde_wasm_bindgen::from_value(valor).map_err(|e| e.to_string()),
-        Err(erro) => Err(erro.as_string().unwrap_or_else(|| format!("{erro:?}"))),
+        // O núcleo devolve texto; os plugins Android devolvem um objeto com "message".
+        Err(erro) => Err(erro
+            .as_string()
+            .or_else(|| js_sys::Reflect::get(&erro, &"message".into()).ok()?.as_string())
+            .unwrap_or_else(|| format!("{erro:?}"))),
     }
 }
 
@@ -23,6 +27,8 @@ pub struct Config {
     pub pix: String,
     #[serde(default)]
     pub tema: String,
+    #[serde(default)]
+    pub incluir_chave: bool,
 }
 
 #[derive(Serialize)]
@@ -32,6 +38,15 @@ struct ArgsTema {
 
 pub async fn salvar_tema(tema: String) -> Result<(), String> {
     chamar("salvar_tema", &ArgsTema { tema }).await
+}
+
+#[derive(Serialize)]
+struct ArgsAtivo {
+    ativo: bool,
+}
+
+pub async fn salvar_incluir_chave(ativo: bool) -> Result<(), String> {
+    chamar("salvar_incluir_chave", &ArgsAtivo { ativo }).await
 }
 
 #[derive(Serialize)]
@@ -204,6 +219,69 @@ pub async fn restaurar_lancamento(lancamento: Lancamento) -> Result<(), String> 
 
 pub async fn listar_pendentes() -> Result<Vec<Lancamento>, String> {
     chamar("listar_pendentes", &()).await
+}
+
+// ---------- Backup (arquivo pelo plugin "arquivos") ----------
+
+#[derive(Serialize)]
+struct ArgsGerar {
+    gerado_em: String,
+}
+
+#[derive(Serialize)]
+struct ArgsEnviar {
+    nome: String,
+    texto: String,
+}
+
+#[derive(Deserialize)]
+struct Escolhido {
+    #[serde(default)]
+    texto: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ArgsTexto {
+    texto: String,
+}
+
+#[derive(Serialize)]
+struct ArgsImportar {
+    texto: String,
+    substituir: bool,
+}
+
+#[derive(Deserialize)]
+pub struct ResumoBackup {
+    pub pendentes: usize,
+    pub arquivados: usize,
+    pub total_centavos: i64,
+    pub no_app: usize,
+    pub novos: usize,
+}
+
+/// Monta o backup e abre o Google Drive para salvar.
+pub async fn exportar_backup() -> Result<(), String> {
+    let agora = crate::util::agora();
+    let texto: String = chamar("gerar_backup", &ArgsGerar { gerado_em: agora.clone() }).await?;
+    let nome = format!("RID backup {}.json", agora.replace(':', "h"));
+    chamar::<_, serde::de::IgnoredAny>("plugin:arquivos|enviar", &ArgsEnviar { nome, texto })
+        .await
+        .map(|_| ())
+}
+
+/// Texto do arquivo escolhido, ou `None` se o usuário desistiu.
+pub async fn escolher_arquivo() -> Result<Option<String>, String> {
+    let e: Escolhido = chamar("plugin:arquivos|escolher", &()).await?;
+    Ok(e.texto)
+}
+
+pub async fn analisar_backup(texto: String) -> Result<ResumoBackup, String> {
+    chamar("analisar_backup", &ArgsTexto { texto }).await
+}
+
+pub async fn importar_backup(texto: String, substituir: bool) -> Result<usize, String> {
+    chamar("importar_backup", &ArgsImportar { texto, substituir }).await
 }
 
 // ---------- Leitor de QR Code (plugin barcode-scanner) ----------
