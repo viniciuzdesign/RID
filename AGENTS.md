@@ -119,9 +119,9 @@ Total: R$ 60,50
 - [x] Etapa 2 — Banco SQLite e Configurações (testado no celular).
 - [x] Etapa 3 — Lançamento por QR Code (testado no celular com cupom real na 0.3.2).
 - [x] Etapa 4 — Semanas, edição, exclusões, data editável, manual com chave opcional, QR na edição (testado no celular na 0.4.0).
-- [~] Etapa 5 — Arquivar por período; aba Arquivados; desarquivar individual e por período. Validado no emulador; **falta teste no celular**.
-- [~] Etapa 6 — Exportação para a área de transferência no modelo exato. Validado no emulador (texto); **falta confirmar a colagem no WhatsApp**.
+- [x] Etapa 5 — Arquivar por período; aba Arquivados; desarquivar individual e por período. Validado no emulador e testado no celular (confirmado pelo dono em 01/01/2027).
+- [x] Etapa 6 — Exportação para a área de transferência no modelo exato. Validado no emulador (texto); colagem no WhatsApp confirmada (pelo dono em 01/01/2027).
 - [~] Visual laranja com modo claro/escuro (0.6.0).
-- [~] Gestos de arrastar, desfazer em 3 s, Exportar no topo e Exportar tudo (0.7.0). Validado no emulador com gesto real; **falta teste no celular**.
-- [~] Leitura do código de barras Code 128 da nota (0.8.0). Formato habilitado no plugin (`formats: ["QR_CODE", "CODE_128"]`); **leitura real de nota em papel falta testar no celular**.
-- [ ] Etapa 7 — Testes no celular e ajustes finais.
+- [x] Gestos de arrastar, desfazer em 3 s, Exportar no topo e Exportar tudo (0.7.0). Validado no emulador com gesto real e testado no celular (confirmado pelo dono em 01/01/2027).
+- [x] Leitura do código de barras Code 128 da nota (0.8.0). Formato habilitado no plugin (`formats: ["QR_CODE", "CODE_128"]`); leitura real de nota em papel testada no celular (confirmado pelo dono em 01/01/2027).
+- [~] Etapa 7 — Testes no celular concluídos (confirmado pelo dono em 01/01/2027); ajustes finais em aberto.
