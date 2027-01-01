@@ -1,4 +1,4 @@
-# RID — App de cupons fiscais de almoço (Android, Rust)
+# RID — App de cupons fiscais de despesa (Android, Rust)
 
 Guia para qualquer agente de código (Jules/Gemini, Claude etc.) que continuar este projeto.
 Responda e escreva textos do app em **português do Brasil**.
@@ -10,7 +10,7 @@ Responda e escreva textos do app em **português do Brasil**.
 4. Linguagem principal: Rust.
 
 ## Objetivo
-Guardar no celular a chave de acesso (44 caracteres) dos cupons fiscais (NFC-e) de almoço, como backup do cupom físico, e gerar o relatório de reembolso para colar no WhatsApp do setor financeiro.
+Guardar no celular a chave de acesso (44 caracteres) dos cupons fiscais (NFC-e) de despesa, como backup do cupom físico, e gerar o relatório de reembolso para colar no WhatsApp do setor financeiro.
 
 ## Especificação funcional (aprovada)
 
