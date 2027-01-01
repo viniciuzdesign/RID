@@ -122,7 +122,7 @@ Total: R$ 60,50
 - Branch `diagnostico` + `.github/workflows/diagnostico.yml`: compila o APK x86_64 **depurável**, sobe um emulador Android 15 e executa `ci/teste.py`, que controla a WebView pelo protocolo de depuração do Chrome (uma única conexão; `suppress_origin=True`). Cobre configurações, gestos de arrastar (`adb input swipe`), desfazer, Exportar tudo, manual, data futura, chave com cidade automática, repetida, edição, câmera na edição, exportação, arquivar/desarquivar (individual e por período), exclusão e exclusão por período. Imprime o texto da tela, prints (base64 gzip entre `PRINT_INICIO`/`PRINT_FIM`) e erros do log.
 - O emulador fica nos EUA: o IBGE não responde de lá (o acento da cidade só é testável no Brasil).
 - O teste desliga a Play Store no emulador: num emulador recém-ligado ela atualiza a WebView em segundo plano e derruba a página (sintomas: "Command … not allowed by ACL" e depurador sem páginas). Não é defeito do app.
-- Os passos C1 e B1–B5 (chave no relatório e backup) usam `conferir(...)` e reprovam o workflow se falharem; os demais só imprimem. O Google Drive não existe no emulador: o envio real só é testável no celular.
+- Os passos C1 e B1–B5 (chave no relatório e backup) usam `conferir(...)` e reprovam o workflow se falharem; os demais só imprimem. O emulador tem o Google Drive sem conta: abre a tela "Upload to Drive", mas salvar de fato só é testável no celular.
 - O botão de menu é localizado pelo `aria-label="Opções"`.
 - Para validar uma mudança antes de liberar ao usuário: fazer push dela na branch `diagnostico`.
 
@@ -136,5 +136,5 @@ Total: R$ 60,50
 - [x] Visual laranja com modo claro/escuro (0.6.0). Aprovado pelo dono em 01/01/2027.
 - [x] Gestos de arrastar, desfazer em 3 s, Exportar no topo e Exportar tudo (0.7.0). Validado no emulador com gesto real e testado no celular (confirmado pelo dono em 01/01/2027).
 - [x] Leitura do código de barras Code 128 da nota (0.8.0). Formato habilitado no plugin (`formats: ["QR_CODE", "CODE_128"]`); leitura real de nota em papel testada no celular (confirmado pelo dono em 01/01/2027).
-- [~] Chave NF-e opcional no relatório e backup em arquivo (0.9.0); **falta testar no celular** salvar no Google Drive e importar de lá.
+- [~] Chave NF-e opcional no relatório e backup em arquivo (0.9.0). Validado no emulador; **falta testar no celular** salvar no Google Drive e importar de lá.
 - [~] Etapa 7 — Testes no celular concluídos (confirmado pelo dono em 01/01/2027); ajustes finais em aberto.
