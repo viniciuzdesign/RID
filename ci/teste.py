@@ -65,6 +65,11 @@ class Pagina:
         for tentativa in range(30):
             sockets = [l.split()[-1].lstrip("@") for l in adb("shell", "cat", "/proc/net/unix").splitlines()
                        if "webview_devtools_remote" in l]
+            # Outros apps do emulador também abrem depurador: usa o do processo do RID.
+            pid = adb("shell", "pidof", PKG).strip()
+            if tentativa == 0:
+                print("depuradores:", sockets, "pid do RID:", pid)
+            sockets = [n for n in sockets if pid and n.endswith("_" + pid)]
             if sockets:
                 adb("forward", "tcp:9222", "localabstract:" + sockets[-1])
                 try:
