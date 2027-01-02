@@ -35,7 +35,7 @@ Guardar no celular a chave de acesso (44 caracteres) dos cupons fiscais (NFC-e) 
 - Exportar: arquivo `RID backup AAAA-MM-DD HHhMM.json` com `pendentes` e `arquivados` (data, cidade, valor em centavos, chave). Abre direto "Salvar no Drive" (conta e pasta escolhidas lá, sem login no RID); sem o Drive, oferece os outros apps. Nome, CPF e Pix não vão no arquivo.
 - Importar: o arquivo inteiro é conferido antes (um item inválido recusa tudo).
   - App sem lançamentos (nem pendentes nem arquivados): entra direto.
-  - App com lançamentos: pergunta **Mesclar** (mantém o do app e acrescenta o que falta) ou **Substituir tudo** (apaga os do app; antes, grava `antes-da-importacao.json` na pasta interna).
+  - App com lançamentos: pergunta **Mesclar** (mantém o do app e acrescenta o que falta) ou **Substituir tudo** (apaga os do app, sem cópia interna: decisão do dono, que exporta um backup antes se quiser).
   - Mesclar casa itens idênticos e depois os de mesma chave; em conflito, fica o do app.
 
 ### Tela principal (pendentes)
@@ -126,7 +126,7 @@ Total: R$ 60,50
 - O botão de menu é localizado pelo `aria-label="Opções"`.
 - Para validar uma mudança antes de liberar ao usuário: fazer push dela na branch `diagnostico`.
 
-## Estado atual (versão 0.9.0)
+## Estado atual (versão 0.9.1)
 - [x] Etapa 1 — Esqueleto Tauri + Leptos e build automático (testado no celular).
 - [x] Etapa 2 — Banco SQLite e Configurações (testado no celular).
 - [x] Etapa 3 — Lançamento por QR Code (testado no celular com cupom real na 0.3.2).

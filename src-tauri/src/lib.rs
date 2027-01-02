@@ -414,31 +414,18 @@ fn analisar_backup(estado: State<Estado>, texto: String) -> Result<ResumoBackup,
 }
 
 /// Importa o backup e devolve quantos lançamentos entraram.
-/// Ao substituir, guarda antes uma cópia dos dados atuais na pasta interna do app.
 #[tauri::command]
 fn importar_backup(
-    app: AppHandle,
     estado: State<Estado>,
     texto: String,
     substituir: bool,
 ) -> Result<usize, String> {
     let itens = backup::ler(&texto)?;
     let mut conn = banco(&estado)?;
-    let atuais = itens_atuais(&conn)?;
     let itens = if substituir {
-        if !atuais.is_empty() {
-            let copia = backup::gerar(atuais, "")?;
-            app.path()
-                .app_data_dir()
-                .map_err(|e| e.to_string())
-                .and_then(|p| {
-                    std::fs::write(p.join("antes-da-importacao.json"), copia).map_err(|e| e.to_string())
-                })
-                .map_err(|_| "Nada foi importado: sem espaço para guardar os dados atuais.".to_string())?;
-        }
         itens
     } else {
-        backup::faltantes(&atuais, itens)
+        backup::faltantes(&itens_atuais(&conn)?, itens)
     };
     db::importar(&mut conn, &itens, substituir).map_err(erro_banco)?;
     Ok(itens.len())
